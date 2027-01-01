@@ -1,0 +1,82 @@
+name: Track 3.2 HiSim-Pro CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-cpp20-and-python:
+    name: Linux x86_64 GCC C++20 + Py${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install toolchain & test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq g++
+          python -m pip install --upgrade pip
+          python -m pip install "pytest>=7.0"
+
+      - name: Strict C++20 -Werror & ASan/UBSan native sparse-set radix heap check
+        run: |
+          g++ --version
+          g++ -std=c++20 -O3 -fPIC -shared -Wall -Wextra -Werror -Wconversion -Wshadow \
+            src/hisim_pro/native/radix_heap.cpp -o /tmp/libhisim_radix_heap.so
+          g++ -std=c++20 -O1 -g -Wall -Wextra -Werror -Wconversion -Wshadow \
+            -fsanitize=address,undefined \
+            src/hisim_pro/native/radix_heap.cpp \
+            src/hisim_pro/native/radix_heap_san_test.cpp \
+            -o /tmp/radix_heap_san_test
+          /tmp/radix_heap_san_test
+          rm -f /tmp/libhisim_radix_heap.so /tmp/radix_heap_san_test
+
+      - name: Run standalone verify_all.sh (hygiene + 54 pytest + audit + pareto smoke)
+        env:
+          PYTHON_BIN: python
+          OMP_NUM_THREADS: "1"
+        run: bash verify_all.sh
+
+      - name: Install package in editable mode & verify hisim-pro CLI entrypoint
+        run: |
+          python -m pip install --no-build-isolation -e .
+          hisim-pro --help
+
+  secret-and-license-gate:
+    name: Secret Scan & Apache-2.0 License Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify verbatim Apache-2.0 LICENSE
+        run: |
+          echo "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4  LICENSE" | sha256sum -c -
+
+      - name: Scan for leaked secrets with gitleaks
+        run: |
+          GITLEAKS_VER="8.24.2"
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VER}/gitleaks_${GITLEAKS_VER}_linux_x64.tar.gz" \
+            | tar -xz -C /tmp gitleaks
+          /tmp/gitleaks detect --no-git --redact --source . --exit-code 1
