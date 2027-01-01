@@ -683,8 +683,10 @@ class HierarchicalRadixCache:
             elapsed_wait = (now_ms - sess.last_finish_ms) if is_waiting else 0.0
             if elapsed_wait < 0.0:
                 elapsed_wait = 0.0
-            # Zombie protection: demote unshared sessions that far exceeded expected think time
-            if is_waiting and not is_shared and elapsed_wait > (1200.0 if 3.5 * est_wait < 1200.0 else 3.5 * est_wait):
+            # Zombie protection: demote unshared sessions that exceed causal TTL or expected think time
+            ttl_override = self.config.idle_session_ttl_ms
+            zombie_thresh = ttl_override if ttl_override > 0.0 else (1200.0 if 3.5 * est_wait < 1200.0 else 3.5 * est_wait)
+            if is_waiting and not is_shared and elapsed_wait > zombie_thresh:
                 denom = 300.0 if est_wait < 300.0 else est_wait
                 decay = _exp(-(elapsed_wait - est_wait) / denom)
                 return (1, decay * (1.0 + 0.15 * node.freq_ema), node.last_access_ms, node.insert_seq)

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aiht2027-kv-sim"
-version = "0.3.0"
+version = "0.3.1"
 description = "Pure-CPU SGLang/vLLM/Mooncake agentic radix KV-cache & continuous-batching serving simulator (ModelScope AIHT2027 Track 3.2)"
 readme = "README.md"
 license = { text = "Apache-2.0" }

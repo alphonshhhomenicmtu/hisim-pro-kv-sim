@@ -509,8 +509,9 @@ class HiSimProEngine:
                         newly_committed.append(cur)
                     self.cache.update_peaks()
         finally:
+            effective_session_end = bool(rec.session_end and self.config.use_session_end_hints)
             # Mooncake-style proactive L2 DRAM/RDMA pool write-through while blocks are resident
-            if self.config.is_proactive_l2_write_through and not rec.session_end:
+            if self.config.is_proactive_l2_write_through and not effective_session_end:
                 self.cache.proactive_write_through_to_l2(req.pinned_nodes + newly_committed, finish_ms)
             if req.pinned_nodes:
                 self.cache.unpin_nodes_batch(req.pinned_nodes, finish_ms)
@@ -521,7 +522,13 @@ class HiSimProEngine:
         sess.last_prefix_block_count = len(full_blocks)
         sess.turns_completed += 1
         sess.last_finish_ms = finish_ms
-        if rec.session_end or not has_future_turn:
+        if not self.config.use_session_end_hints:
+            # Strict causal no-hint mode: ignore both rec.session_end and future-turn knowledge;
+            # rely exclusively on online inter-turn think-time EWMA & idle_session_ttl_ms decay.
+            sess.status = "WAITING_TOOL"
+            sess.client_wait_hint_ms = 0.0
+            self.cache.notify_session_status_change(rec.session_id, finish_ms)
+        elif rec.session_end or not has_future_turn:
             sess.status = "COMPLETED" if rec.session_end else "IDLE"
             sess.client_wait_hint_ms = 0.0
             if rec.parent_session_id is not None and rec.session_end:

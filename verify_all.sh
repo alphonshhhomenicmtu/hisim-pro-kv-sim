@@ -14,7 +14,7 @@ else
   PY_BIN="python3"
 fi
 
-echo "=== Track 3.2 HiSim-Pro v0.3.0 Standalone Verification ==="
+echo "=== Track 3.2 HiSim-Pro v0.3.1 Standalone Verification ==="
 "$PY_BIN" --version
 
 echo "--- [1/5] Hygiene gate (no local home paths, no AppleDouble ._*) ---"
@@ -47,7 +47,7 @@ if bad_paths:
 print("Hygiene OK: 0 AppleDouble, 0 local home paths.")
 PY
 
-echo "--- [2/5] Full pytest suite (54 tests) ---"
+echo "--- [2/5] Full pytest suite (132 tests) ---"
 PYTHONPATH=. OMP_NUM_THREADS=1 "$PY_BIN" -m pytest -q tests
 
 echo "--- [3/5] Single-command C++20 ASan/UBSan + 9-policy Native Heap + Roofline + 18-cell Oracle audit ---"

@@ -214,6 +214,9 @@ class HiSimConfig:
     proactive_l2_write_through: bool | None = None  # None -> True for mooncake_kv when L2 > 0
     use_native_heap: bool = False
     adaptive_prefetch_gate: bool = True
+    # v0.3.1 strict causal ablation controls (defaults preserve 100% v0.3.0 parity)
+    use_session_end_hints: bool = True
+    idle_session_ttl_ms: float = 0.0
 
     def __post_init__(self) -> None:
         if self.l1_capacity_blocks <= 0:
@@ -243,6 +246,7 @@ class HiSimConfig:
             ("prefetch_lead_ms", self.prefetch_lead_ms),
             ("prefetch_max_pcie_queue_ms", self.prefetch_max_pcie_queue_ms),
             ("lpm_starvation_ms", self.lpm_starvation_ms),
+            ("idle_session_ttl_ms", self.idle_session_ttl_ms),
         ):
             if not math.isfinite(val) or val < 0.0:
                 raise ValueError(f"{field_name} must be finite and >= 0, got {val}")

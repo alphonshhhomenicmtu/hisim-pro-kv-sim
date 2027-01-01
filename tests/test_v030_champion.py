@@ -472,3 +472,42 @@ def test_mooncake_pd_short_output_causality_no_time_travel() -> None:
     assert by_id["mc-out1"].pd_transfer_wait_ms > 0.0
     assert by_id["mc-out1"].finish_ms == pytest.approx(by_id["mc-out1"].first_token_ms, abs=1e-12)
     assert by_id["mc-out2"].finish_ms > by_id["mc-out2"].first_token_ms
+
+
+def test_s3_radix_no_session_end_hint_strict_zero_leakage() -> None:
+    """With use_session_end_hints=False, toggling rec.session_end must produce bit-identical results."""
+    import dataclasses
+
+    from src.hisim_pro.workloads import generate_regime_trace
+
+    trace = generate_regime_trace("deep_coding_agent", seed=42)
+    trace_stripped = [dataclasses.replace(r, session_end=False) for r in trace]
+    cfg = HiSimConfig(
+        l1_capacity_blocks=160,
+        l2_capacity_blocks=320,
+        l3_capacity_blocks=640,
+        page_size=16,
+        policy=HiSimPolicy.S3_RADIX,
+        enable_prefetch=False,
+        use_native_heap=True,
+        use_session_end_hints=False,
+        idle_session_ttl_ms=900.0,
+        strict_invariants=True,
+    )
+    r_orig = run_hisim_pro(trace, cfg)
+    r_strip = run_hisim_pro(trace_stripped, cfg)
+    assert r_orig.summary_sha256 == r_strip.summary_sha256
+    assert r_orig.metrics.l1_hit_rate == pytest.approx(r_strip.metrics.l1_hit_rate, abs=1e-12)
+
+
+def test_committed_v031_no_hint_ablation_report_integrity() -> None:
+    report_path = Path(__file__).resolve().parents[1] / "benchmarks" / "hisim_pro_v031_no_hint_ablation.json"
+    assert report_path.exists()
+    raw = report_path.read_text(encoding="utf-8")
+    assert "/Us" "ers/" not in raw
+    data = json.loads(raw)
+    assert data["schema_version"] == "0.3.1"
+    assert len(data["regimes"]) == 6
+    for reg, rdata in data["regimes"].items():
+        assert rdata["zero_session_end_leak_sha256_verified"] is True, reg
+        assert "s3_radix_no_hint_causal_evict" in rdata
